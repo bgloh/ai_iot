@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9축 IMU 자세 시각화</title>
+<style>
+  :root { --navy:#0F2A3D; --ink:#1B2733; --sub:#5B6B78; --line:#C9D3DB; --bg:#F1F4F7;
+          --green:#1A9A6E; --blue:#2B74C7; --purple:#6E4FC0; --amber:#E8952B; --red:#D14343; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, "Malgun Gothic", "맑은 고딕", sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--navy); color:#fff; padding:10px 18px; display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; }
+  header h1 { font-size:18px; margin:0; }
+  .pill { font-size:13px; padding:3px 10px; border-radius:12px; background:#1D425C; }
+  .pill b { color:#7FE0B0; }
+  #state.off b { color:#FF9A9A; }
+  main { display:grid; grid-template-columns: minmax(320px, 1.25fr) minmax(300px, 1fr); gap:14px; padding:14px; max-width:1200px; margin:0 auto; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .card h2 { font-size:14px; margin:0 0 8px; color:var(--navy); }
+  /* ---------- 3D 보드 ---------- */
+  .scene { height:330px; perspective:900px; display:flex; align-items:center; justify-content:center; overflow:hidden;
+           background:linear-gradient(#FFFFFF, #E6EDF3); border-radius:6px; }
+  .tilt { transform-style:preserve-3d; transform: rotateX(-28deg); }      /* 약간 위에서 내려다본다 */
+  .ground { position:absolute; width:340px; height:340px; left:-170px; top:-170px; transform: rotateX(90deg) translateZ(-70px);
+            background: repeating-linear-gradient(0deg, transparent 0 33px, #B9C6D1 33px 34px), repeating-linear-gradient(90deg, transparent 0 33px, #B9C6D1 33px 34px); opacity:.55; }
+  #board { position:relative; width:0; height:0; transform-style:preserve-3d; }
+  .face { position:absolute; display:flex; align-items:center; justify-content:center; font-size:12px; color:#fff; font-weight:bold; }
+  /* 보드 크기: 길이(X) 230, 폭(Y) 92, 두께(Z) 12 */
+  .top, .bottom { width:230px; height:92px; left:-115px; top:-46px; }
+  .top    { transform: rotateX(90deg) translateZ(6px);  background:#0E5A6B; border:2px solid #083B47; }
+  .bottom { transform: rotateX(-90deg) translateZ(6px); background:#0A3F4B; }
+  .front, .back { width:230px; height:12px; left:-115px; top:-6px; background:#083B47; }
+  .front { transform: translateZ(46px); }   .back { transform: rotateY(180deg) translateZ(46px); }
+  .left, .right { width:92px; height:12px; left:-46px; top:-6px; background:#062C36; }
+  .left { transform: rotateY(-90deg) translateZ(115px); }  .right { transform: rotateY(90deg) translateZ(115px); }
+  .usb { position:absolute; left:-8px; top:28px; width:30px; height:36px; background:#B8C0C6; border:1px solid #6E7A84; color:#1B2733; font-size:9px;
+         display:flex; align-items:center; justify-content:center; }
+  .chip { position:absolute; right:14px; top:20px; width:74px; height:52px; background:#C9CED3; color:#1B2733; font-size:10px; display:flex; align-items:center; justify-content:center; }
+  .led { position:absolute; left:52px; top:12px; width:12px; height:12px; border-radius:50%; background:#5A4A2A; }
+  .led.on { background:#FFA63D; box-shadow:0 0 12px 5px #FFA63D; }
+  .axis { position:absolute; height:4px; transform-origin:0 50%; left:0; top:-12px; }   /* 보드 윗면보다 조금 위 */
+  .ax-x { width:160px; background:var(--red); }
+  .ax-y { width:110px; background:var(--green); transform: rotateY(90deg); }
+  .ax-z { width:90px;  background:var(--blue);  transform: rotateZ(-90deg); }
+  .axis span { position:absolute; right:-20px; top:-10px; font-size:16px; font-weight:bold; }
+  .ax-x span { color:var(--red); } .ax-y span { color:var(--green); } .ax-z span { color:var(--blue); }
+  /* ---------- 값 ---------- */
+  .angles { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin-top:10px; }
+  .angle { background:var(--bg); border-radius:6px; padding:6px 8px; text-align:center; }
+  .angle small { display:block; color:var(--sub); font-size:12px; }
+  .angle b { font-size:24px; font-variant-numeric: tabular-nums; }
+  .row { display:grid; grid-template-columns: 34px 1fr 78px; align-items:center; gap:6px; font-size:13px; margin:3px 0; }
+  .bar { position:relative; height:12px; background:var(--bg); border-radius:6px; overflow:hidden; }
+  .bar i { position:absolute; top:0; bottom:0; left:50%; width:0; }
+  .bar::after { content:""; position:absolute; left:50%; top:0; bottom:0; width:1px; background:#8796A3; }
+  .val { text-align:right; font-variant-numeric: tabular-nums; }
+  .grp { font-size:12px; color:var(--sub); margin:8px 0 2px; font-weight:bold; }
+  button, label.chk { font:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  button:hover { background:var(--bg); }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; }
+  #compass { display:block; margin:0 auto; }
+  #chart { width:100%; height:120px; display:block; background:var(--bg); border-radius:6px; }
+  .note { font-size:12px; color:var(--sub); margin:6px 0 0; }
+  #wait { color:var(--red); font-size:13px; font-weight:bold; }
+</style>
+</head>
+<body>
+<header>
+  <h1>9축 IMU 자세 시각화</h1>
+  <span class="pill">장치 <b id="name">-</b></span>
+  <span class="pill off" id="state">BLE <b>대기</b></span>
+  <span class="pill">수신율 <b id="rate">-</b> Hz</span>
+  <span class="pill">손실 <b id="lost">-</b></span>
+  <span class="pill">seq <b id="seq">-</b></span>
+  <span class="pill" id="clock"></span>
+</header>
+<main>
+  <section class="card">
+    <h2>자세 (orientation) — 보드를 움직이면 아래 모형이 함께 움직인다  <span id="wait"></span></h2>
+    <div class="scene"><div class="tilt">
+      <div class="ground"></div>
+      <div id="board">
+        <div class="face top"><div class="usb">USB</div><div class="led" id="led"></div><div class="chip">nRF52840</div>Nano 33 BLE</div>
+        <div class="face bottom"></div><div class="face front"></div><div class="face back"></div><div class="face left"></div><div class="face right"></div>
+        <div class="axis ax-x"><span>X</span></div><div class="axis ax-y"><span>Y</span></div><div class="axis ax-z"><span>Z</span></div>
+      </div>
+    </div></div>
+    <div class="angles">
+      <div class="angle"><small>roll (X축 회전)</small><b id="roll">0.0</b>°</div>
+      <div class="angle"><small>pitch (Y축 회전)</small><b id="pitch">0.0</b>°</div>
+      <div class="angle"><small>yaw (Z축 회전)</small><b id="yaw">0.0</b>°</div>
+    </div>
+    <h2 style="margin-top:12px">roll · pitch · yaw 변화 (최근 10초)</h2>
+    <canvas id="chart" width="700" height="120"></canvas>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>조작</h2>
+      <div class="btns">
+        <button onclick="cmd('zero=1')">yaw 0점 맞춤</button>
+        <button onclick="cmd('led=1')">LED ON</button>
+        <button onclick="cmd('led=0')">LED OFF</button>
+        <label class="chk"><input type="checkbox" id="mag" onchange="cmd('mag=' + (this.checked ? 1 : 0))"> 지자기로 yaw 보정</label>
+      </div>
+      <div class="btns" style="margin-top:6px">
+        <label class="chk"><input type="checkbox" id="fr"> roll 방향 반전</label>
+        <label class="chk"><input type="checkbox" id="fp"> pitch 방향 반전</label>
+        <label class="chk"><input type="checkbox" id="fy"> yaw 방향 반전</label>
+      </div>
+      <p class="note">모형이 실제 보드와 반대로 움직이면 해당 축의 "방향 반전"을 선택한다 (보드마다 센서 축 방향이 다를 수 있다).</p>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>9축 원시값 (raw data)</h2>
+      <div class="grp">가속도 [g] — 범위 ±2</div><div id="bars-a"></div>
+      <div class="grp">각속도 [dps] — 범위 ±250</div><div id="bars-g"></div>
+      <div class="grp">지자기 [µT] — 범위 ±100</div><div id="bars-m"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>지자기 방위 (참고값) — <span id="heading">0</span>°</h2>
+      <canvas id="compass" width="130" height="130"></canvas>
+      <p class="note">보드를 수평으로 한 바퀴 돌리면 offset이 보정되어 값이 안정된다. 자석 · 철제 책상 근처에서는 크게 틀어진다.</p>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const colors = { a: "#2B74C7", g: "#6E4FC0", m: "#E8952B" }, ranges = { a: 2, g: 250, m: 100 };
+for (const k of ["a", "g", "m"]) {                      // 막대 9개를 만든다
+  $("bars-" + k).innerHTML = ["x", "y", "z"].map((ax, i) =>
+    `<div class="row"><span>${k}${ax}</span><div class="bar"><i id="b-${k}${i}" style="background:${colors[k]}"></i></div><span class="val" id="v-${k}${i}">0</span></div>`).join("");
+}
+function cmd(q) { fetch("/cmd?" + q); }
+
+const hist = [];                                         // 그래프용 기록
+function draw(d) {
+  const s = (id) => ($(id).checked ? -1 : 1);
+  const roll = d.roll * s("fr"), pitch = d.pitch * s("fp"), yaw = d.yaw * s("fy");
+  // 보드 좌표 → 화면 좌표: yaw 는 수직축(화면 Y), pitch 는 화면 Z, roll 은 화면 X 둘레의 회전
+  $("board").style.transform = `rotateY(${-yaw}deg) rotateZ(${-pitch}deg) rotateX(${roll}deg)`;
+  $("roll").textContent = roll.toFixed(1); $("pitch").textContent = pitch.toFixed(1); $("yaw").textContent = yaw.toFixed(1);
+  $("name").textContent = d.name; $("rate").textContent = d.rate.toFixed(1); $("lost").textContent = d.lost; $("seq").textContent = d.seq;
+  $("state").className = "pill" + (d.connected ? "" : " off"); $("state").innerHTML = "BLE <b>" + (d.connected ? "연결됨" : "끊김") + "</b>";
+  $("wait").textContent = d.ready ? "" : "— 자이로 offset 측정 중: 보드를 가만히 둔다";
+  $("led").className = "led" + (d.led ? " on" : ""); $("mag").checked = d.use_mag;
+  for (const k of ["a", "g", "m"]) d[k].forEach((v, i) => {
+    const w = Math.max(-1, Math.min(1, v / ranges[k])) * 50, el = $(`b-${k}${i}`);
+    el.style.left = (w >= 0 ? 50 : 50 + w) + "%"; el.style.width = Math.abs(w) + "%";
+    $(`v-${k}${i}`).textContent = v.toFixed(k === "a" ? 2 : 1);
+  });
+  $("heading").textContent = d.heading.toFixed(0);
+  compass(d.heading);
+  hist.push([roll, pitch, yaw]); if (hist.length > 200) hist.shift();
+  chart();
+}
+function compass(deg) {
+  const c = $("compass").getContext("2d"), r = 55, o = 65;
+  c.clearRect(0, 0, 130, 130); c.strokeStyle = "#C9D3DB"; c.lineWidth = 2; c.beginPath(); c.arc(o, o, r, 0, 7); c.stroke();
+  c.fillStyle = "#5B6B78"; c.font = "12px Arial"; c.textAlign = "center"; c.fillText("0°", o, 16);
+  const a = (deg - 90) * Math.PI / 180;
+  c.strokeStyle = "#D14343"; c.lineWidth = 4; c.beginPath(); c.moveTo(o, o); c.lineTo(o + (r - 8) * Math.cos(a), o + (r - 8) * Math.sin(a)); c.stroke();
+}
+function chart() {
+  const cv = $("chart"), c = cv.getContext("2d"), W = cv.width, H = cv.height;
+  c.clearRect(0, 0, W, H); c.strokeStyle = "#C9D3DB"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, H / 2); c.lineTo(W, H / 2); c.stroke();
+  ["#D14343", "#1A9A6E", "#2B74C7"].forEach((col, k) => {
+    c.strokeStyle = col; c.lineWidth = 1.5; c.beginPath();
+    hist.forEach((h, i) => { const x = i / 199 * W, y = H / 2 - h[k] / 180 * (H / 2); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.stroke();
+  });
+  c.font = "11px Arial"; c.textAlign = "left";
+  [["roll", "#D14343"], ["pitch", "#1A9A6E"], ["yaw", "#2B74C7"]].forEach(([t, col], i) => { c.fillStyle = col; c.fillText(t, 6 + i * 42, 13); });
+  c.fillStyle = "#5B6B78"; c.textAlign = "right"; c.fillText("+180°", W - 4, 13); c.fillText("−180°", W - 4, H - 4);
+}
+setInterval(() => { $("clock").textContent = new Date().toLocaleString("ko-KR"); }, 500);
+
+// Server-Sent Events: 서버가 보내는 값을 받을 때마다 화면을 갱신한다 (끊기면 브라우저가 자동으로 다시 연결)
+const es = new EventSource("/events");
+es.onmessage = (e) => draw(JSON.parse(e.data));
+es.onerror = () => { $("state").className = "pill off"; $("state").innerHTML = "서버 <b>연결 끊김</b>"; };
+</script>
+</body>
+</html>
