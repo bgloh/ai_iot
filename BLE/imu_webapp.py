@@ -160,7 +160,7 @@ async def handle_http(hub, html, reader, writer):
 
 # ------------------------------------------------------------------ 데이터 공급: BLE 또는 모의
 async def run_ble(hub, args):
-    from bleak import BleakClient           # --demo 에서는 bleak 이 없어도 되도록 여기서 import
+    from bleak import BleakClient           # BLE 연결에만 쓰므로 여기서 import (ble_common 때문에 --demo 도 bleak 필요)
 
     device = await find_device(args)
     async with BleakClient(device) as client:

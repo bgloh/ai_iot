@@ -1,4 +1,4 @@
-// ble_imu.ino — Part C·D: 9축 IMU 값을 BLE Notify 로 보내고, LED 는 Write 로 제어받는다
+// ble_imu.ino — Part C~F: 9축 IMU 값을 BLE Notify 로 보내고, LED 는 Write 로 제어받는다
 // 보드: Arduino Nano 33 BLE  (FQBN: arduino:mbed_nano:nano33ble)
 #include <ArduinoBLE.h>
 
