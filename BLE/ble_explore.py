@@ -21,8 +21,11 @@ async def main():
                 props = ", ".join(ch.properties)
                 print(f"  Characteristic  {ch.uuid}  [{props}]")
                 if "read" in ch.properties:
-                    value = await client.read_gatt_char(ch)
-                    print(f"      값 = {value.hex(' ')}  ({len(value)} byte)")
+                    try:
+                        value = await client.read_gatt_char(ch)
+                        print(f"      값 = {value.hex(' ')}  ({len(value)} byte)")
+                    except Exception as e:          # 값을 읽을 수 없어도 나머지 목록은 계속 출력한다
+                        print(f"      값 읽기 실패: {e}")
     print("[ble] 연결 종료")
 
 

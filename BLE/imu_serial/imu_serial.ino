@@ -19,7 +19,7 @@ unsigned long lastPrint = 0;
 
 void setup() {
   Serial.begin(115200);
-  while (!Serial && millis() < 3000) {}   // 시리얼 모니터를 최대 3초만 기다린다
+  while (!Serial) {}                      // 시리얼 모니터를 열 때까지 기다린다 (READY / ERR 줄을 놓치지 않도록)
 
   if (!IMU.begin()) {
     Serial.println("ERR IMU begin 실패 - IMU_REV 값과 보드를 확인");

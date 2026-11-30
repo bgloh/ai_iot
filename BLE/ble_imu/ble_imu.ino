@@ -53,6 +53,8 @@ void onDisconnect(BLEDevice central) {
   digitalWrite(LEDB, HIGH);
   digitalWrite(LED_BUILTIN, LOW);          // 연결이 끊기면 LED 를 끈다 (fail-safe)
   ledChar.writeValue(0);
+  periodMs = 50;                           // 다음 연결은 기본 주기(50 ms)로 시작한다
+  periodChar.writeValue(periodMs);
 }
 
 void onLedWritten(BLEDevice central, BLECharacteristic characteristic) {
@@ -93,6 +95,8 @@ void setup() {
 
   ledChar.writeValue(0);
   periodChar.writeValue(periodMs);
+  ImuPacket p0 = {};                       // 초깃값 (값이 비어 있으면 Read 가 오류를 낸다)
+  imuChar.writeValue((const uint8_t*)&p0, sizeof(p0));
 
   BLE.setEventHandler(BLEConnected, onConnect);
   BLE.setEventHandler(BLEDisconnected, onDisconnect);
@@ -116,7 +120,8 @@ void loop() {
 
   // central 이 Notify 를 구독(subscribe)했을 때만, 정해진 주기로 보낸다
   if (imuChar.subscribed() && millis() - lastSend >= periodMs) {
-    lastSend = millis();
+    lastSend += periodMs;                  // 정해진 간격으로 보낸다 (늦어진 시간이 누적되지 않는다)
+    if (millis() - lastSend >= periodMs) lastSend = millis();   // 크게 밀렸으면 다시 맞춘다
     ImuPacket p;
     p.seq  = seq++;
     p.v[0] = toInt16(ax * 1000);  p.v[1] = toInt16(ay * 1000);  p.v[2] = toInt16(az * 1000);

@@ -98,6 +98,8 @@ class Hub:
 
     def on_packet(self, data):
         seq, accel, gyro, mag = decode_imu(data)
+        if self.count == 0:
+            self.t0 = time.monotonic()      # 수신율은 첫 패킷부터 잰다 (scan · 연결 시간 제외)
         step = 1
         if self.last_seq is not None:
             step = (seq - self.last_seq) % 65536 or 1
